@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Queen Bakery camera test</title>
+<script src="zxing.js"></script>
+<style>
+@font-face{font-family:Pyidaungsu;src:url('Pyidaungsu-2.5.3_Regular.woff2') format('woff2')}
+*{box-sizing:border-box}
+body{margin:0;background:#FAF7F4;color:#1A1A2E;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{max-width:560px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;margin:0 0 4px;color:#45075C}
+.small{font-size:13px}.muted{color:#6b6470}
+.card{background:#fff;border:1px solid #E8E1D8;border-radius:12px;padding:16px;margin-top:14px}
+.btn{font:inherit;font-weight:600;border:1px solid #45075C;background:#45075C;color:#fff;border-radius:8px;padding:10px 16px;cursor:pointer}
+.btn.line{background:#fff;color:#45075C}
+.btn.sm{padding:7px 12px;font-size:14px}
+.btn.big{width:100%;padding:14px;font-size:17px}
+.row{display:flex;align-items:center}.grow{flex:1}
+input{font:inherit;border:1px solid #E8E1D8;border-radius:8px;padding:9px 10px;min-width:0}
+.card-h{display:flex;justify-content:space-between;align-items:center}.card-h h2{margin:0;font-size:18px}
+#res{font-size:26px;font-weight:700;color:#45075C;word-break:break-all}
+#pname{font-family:Inter,Pyidaungsu,sans-serif;font-size:18px}
+ol{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
+.rc-modal{position:fixed;inset:0;background:rgba(26,26,46,.45);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.rc-modal[hidden]{display:none!important}
+.rc-modal-card{background:#fff;border-radius:12px;padding:16px;max-width:480px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.rc-cam-card{max-width:560px;max-height:100%;overflow-y:auto}
+.rc-cam-wrap{position:relative;width:100%;height:min(60vh,440px);min-height:260px;background:#111;border-radius:10px;margin-top:8px;overflow:hidden}
+.rc-cam-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
+.rc-cam-guide{position:absolute;left:50%;top:50%;width:86%;height:36%;transform:translate(-50%,-50%);border:2px solid #C9A84C;border-radius:10px;box-shadow:0 0 0 9999px rgba(26,10,40,.45);pointer-events:none}
+.rc-cam-line{position:absolute;left:6%;right:6%;top:50%;height:2px;background:rgba(201,168,76,.9);animation:rcCamLine 1.6s ease-in-out infinite alternate}
+@keyframes rcCamLine{from{top:12%}to{top:88%}}
+#rcCamTorch.deep{background:#45075C;color:#fff}
+@media (max-width:600px){
+ .rc-modal:has(.rc-cam-card){padding:0}
+ .rc-modal:not([hidden]) .rc-cam-card{max-width:none;height:100%;border-radius:0;display:flex;flex-direction:column}
+ .rc-cam-card .rc-cam-wrap{flex:1;height:auto;min-height:300px}
+}
+</style></head><body>
+<div class="page">
+ <h1>Camera scan test</h1>
+ <p class="small muted" style="margin:0">Queen Bakery · Return Scanner camera · test only, nothing is saved · product names from the TEST list</p>
+ <button type="button" class="btn big" id="startBtn" style="margin-top:16px">Camera Scan</button>
+ <div class="card" id="resCard" hidden>
+  <div class="small muted">Last read</div>
+  <div id="res"></div>
+  <div id="pname"></div>
+  <div class="small muted" id="rtime"></div>
+ </div>
+ <div class="card"><b>History</b> <span class="small muted">(this phone only)</span><ol id="hist"><li class="muted small">No scans yet</li></ol></div>
+ <div class="card small muted">Tip: hold the phone about 15 to 25 cm from the barcode and keep it inside the gold box. If the camera is blocked, allow camera access for this page.</div>
+</div>
+<div id="rcCamModal" class="rc-modal" hidden></div>
+<script>
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function T(){return 'Camera Scan'}
+var NAMES={"8001": "3 ချပ်တွဲပေါင်မုန့်", "30001": "3000တန်ပဲပေါင်မုန့်", "48850062": "4 တွဲ‌ကြက်သားမျှင်ပေါင်မုန့်", "48850023": "6 လုံးတွဲ ပူတင်းပေါင်မုန့်", "48850140": "Banana Cake", "48850156": "Banana Pudding 1pc", "48850151": "Blueberry Roll", "48850050": "Cake Pudding 1pc", "48850034": "Cheese Sandwich", "48850021": "Cheese Sandwich Box", "48850013": "Chocolate Balls", "48850145": "Chocolate Cream Roll", "48850014": "Donut 1pc", "48850033": "Jam Sandwich", "48850076": "Mini Donuts", "48850173": "Pizza Roll", "48850163": "Pizza Triangle", "48850031": "Pizza(S)", "48850154": "Sandwich", "48850167": "Seafood Pizza", "48850177": "Shwe Kyi Cake", "48850171": "SKK Bread (L)", "48850172": "SKK Bread (S)", "5001": "SKKပဲလမုန့်", "48850019": "White Slice WS", "48850071": "ကြက်သားမျှင်လိပ်ပေါင်မုန့်", "50001": "ချောကလက်မုန့်ကြွပ်", "48850138": "ခရုလိပ်ပေါင်မုန့် 1pc", "48850150": "ဆိုင်ကလုန်းကိတ်လိပ်(S)", "48850148": "ထောပတ်‌မုန့်ကြွပ်ချပ်", "48850168": "နံကထိုင် (S)", "48850036": "နံကထိုင် Box", "48850102": "နို့ကိတ်ခြောက်", "48850176": "နို့ပေါင်မုန့်ကြွပ်", "48850178": "ပူတင်းပေါင်မုန့်", "48850110": "ပဲပေါင်မုန့် 1pc", "48850170": "လျှာပေါ် ဝဲ", "48850011": "အီကလဲ Box", "48850091": "အီကလဲ(ဝိုင်း)", "48850179": "Jam Sando Box", "25002": "ပန်းကိတ် (S)", "10001": "Butter Cake 1pc"};
+
+function lookupName(code){
+  code=String(code||'').trim();
+  if(NAMES[code]) return NAMES[code];
+  var stripped=code.replace(/^0+/,'');
+  if(stripped && NAMES[stripped]) return NAMES[stripped];
+  return 'Not in the product list';
+}
+var hist=[];
+var self={
+  openCamera: function () {
+    var self = this;
+    var modal = $('#rcCamModal');
+    self._camOpen = true;
+    self._camDone = false;
+    self._camTick = 0;
+    /* Create the beep audio context now, inside the tap (browsers allow sound only after a tap). */
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !self._audio) self._audio = new AC();
+      if (self._audio && self._audio.state === 'suspended') self._audio.resume();
+    } catch (e) {}
+    modal.hidden = false;
+    modal.innerHTML = '<div class="rc-modal-card rc-cam-card">' +
+      '<div class="card-h"><h2>' + esc(T('cameraScan')) + '</h2>' +
+      '<div class="row" style="gap:8px">' +
+      '<button type="button" class="btn line sm" id="rcCamTorch" hidden>Torch</button>' +
+      '<button type="button" class="btn line sm" id="rcCamClose">Close</button></div></div>' +
+      '<div class="rc-cam-wrap" id="rcCamWrap">' +
+      '<video id="rcCamVideo" class="rc-cam-video" playsinline muted autoplay></video>' +
+      '<div class="rc-cam-guide" id="rcCamGuide"><span class="rc-cam-line"></span></div></div>' +
+      '<p id="rcCamStatus" class="small muted" style="margin:8px 0">Starting camera…</p>' +
+      '<div class="row" style="gap:8px;flex-wrap:nowrap">' +
+      '<input type="text" id="rcCamManual" class="grow" placeholder="Type or paste barcode" autocomplete="off">' +
+      '<button type="button" class="btn deep sm" id="rcCamUse">Use code</button></div>' +
+      '</div>';
+    $('#rcCamClose').onclick = function () { self.closeCamera(); };
+    $('#rcCamUse').onclick = function () {
+      var c = ($('#rcCamManual').value || '').trim();
+      if (!c) return;
+      self.closeCamera();
+      self.handleBarcode(c);
+    };
+    $('#rcCamManual').onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#rcCamUse').click(); }
+    };
+    $('#rcCamTorch').onclick = function () { self.toggleTorch(); };
+    self.startCamera();
+  },
+  closeCamera: function () {
+    var self = this;
+    self._camOpen = false;
+    self._camTorchOn = false;
+    try {
+      if (self._camStream) {
+        self._camStream.getTracks().forEach(function (t) { t.stop(); });
+      }
+    } catch (e) {}
+    self._camStream = null;
+    self._camTrack = null;
+    if (self._camTimer) { clearTimeout(self._camTimer); self._camTimer = null; }
+    var modal = $('#rcCamModal');
+    if (modal) { modal.hidden = true; modal.innerHTML = ''; }
+  },
+  /* Ask for a sharp back camera. If the phone says no to some wish, fall back to simpler asks. */
+  getCameraStream: function () {
+    var md = navigator.mediaDevices;
+    var tries = [
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] }, audio: false },
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: { ideal: 'environment' } }, audio: false },
+      { video: true, audio: false }
+    ];
+    var i = 0;
+    function next(lastErr) {
+      if (i >= tries.length) return Promise.reject(lastErr);
+      var c = tries[i++];
+      return md.getUserMedia(c).catch(function (e) {
+        /* Permission denied: do not keep asking. Other errors: try the simpler ask. */
+        if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'PermissionDeniedError')) return Promise.reject(e);
+        return next(e);
+      });
+    }
+    return next(null);
+  },
+  startCamera: function () {
+    var self = this;
+    var video = $('#rcCamVideo');
+    var status = $('#rcCamStatus');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      status.textContent = 'Camera unavailable here (it needs https). Type a barcode or use a USB scanner.';
+      return;
+    }
+    self.getCameraStream().then(function (stream) {
+      if (!self._camOpen) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      self._camStream = stream;
+      var track = stream.getVideoTracks()[0];
+      self._camTrack = track;
+      video.srcObject = stream;
+      video.play().catch(function () {});
+      /* Continuous focus and torch, only where this phone supports them. */
+      try {
+        var caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+        if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+        }
+        if (caps.torch) { $('#rcCamTorch').hidden = false; }
+      } catch (e) {}
+      var hasBD = !!window.BarcodeDetector;
+      var hasZX = !!(window.ZXing && window.ZXing.MultiFormatReader);
+      if (!hasBD && !hasZX) {
+        status.textContent = 'Camera preview on, but auto-read is not available. Type the code or use USB.';
+        return;
+      }
+      status.textContent = 'Put the barcode inside the box. Hold steady, about 15 to 25 cm away.';
+      self.initDecoders();
+      self._camTick = 0;
+      self.scanLoop();
+    }).catch(function (e) {
+      var name = e && e.name;
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        status.textContent = 'Camera is blocked. Allow the camera for this page, then tap Camera Scan again. Or type a barcode.';
+      } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        status.textContent = 'No camera found. Type a barcode or use a USB scanner.';
+      } else {
+        status.textContent = 'Camera could not start. Type a barcode or use a USB scanner.';
+      }
+    });
+  },
+  toggleTorch: function () {
+    var self = this, track = self._camTrack;
+    if (!track) return;
+    var on = !self._camTorchOn;
+    track.applyConstraints({ advanced: [{ torch: on }] }).then(function () {
+      self._camTorchOn = on;
+      var b = $('#rcCamTorch');
+      if (b) b.classList.toggle('deep', on);
+    }).catch(function () {
+      var s = $('#rcCamStatus');
+      if (s) s.textContent = 'Torch is not available on this camera.';
+    });
+  },
+  initDecoders: function () {
+    var self = this;
+    self._bd = null; self._zx = null;
+    if (window.BarcodeDetector) {
+      try { self._bd = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'] }); } catch (e) { self._bd = null; }
+    }
+    if (window.ZXing && ZXing.MultiFormatReader) {
+      try {
+        var hints = new Map();
+        hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+        hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+          ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A,
+          ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE
+        ]);
+        var rd = new ZXing.MultiFormatReader();
+        rd.setHints(hints);
+        self._zx = rd;
+      } catch (e) { self._zx = null; }
+    }
+    self._camCanvas = document.createElement('canvas');
+    self._camCtx = self._camCanvas.getContext('2d', { willReadFrequently: true });
+  },
+  /* Draw the part of the picture inside the guide box (a little bigger) onto the work canvas. */
+  grabFrame: function (full) {
+    var self = this;
+    var video = $('#rcCamVideo'), guide = $('#rcCamGuide');
+    if (!video || !guide || video.readyState < 2 || !video.videoWidth) return null;
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var vr = video.getBoundingClientRect(), gr = guide.getBoundingClientRect();
+    if (!vr.width || !vr.height) return null;
+    /* The video is shown with object-fit: cover, so find what part of the picture is visible. */
+    var sc = Math.max(vr.width / vw, vr.height / vh);
+    var offX = (vw * sc - vr.width) / 2, offY = (vh * sc - vr.height) / 2;
+    var sx, sy, sw, sh;
+    if (full) {
+      sx = offX / sc; sy = offY / sc; sw = vr.width / sc; sh = vr.height / sc;
+    } else {
+      var padX = gr.width * 0.06, padY = gr.height * 0.12;
+      sx = (gr.left - vr.left - padX + offX) / sc; sy = (gr.top - vr.top - padY + offY) / sc;
+      sw = (gr.width + padX * 2) / sc; sh = (gr.height + padY * 2) / sc;
+    }
+    sx = Math.max(0, sx); sy = Math.max(0, sy);
+    sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+    if (sw < 20 || sh < 20) return null;
+    /* Keep the real pixels. Only shrink if it is very big, so decoding stays fast. */
+    var k = Math.min(1, 1280 / sw);
+    var cw = Math.round(sw * k), ch = Math.round(sh * k);
+    var cv = self._camCanvas;
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== ch) cv.height = ch;
+    self._camCtx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+    return cv;
+  },
+  decodeCanvas: function (cv) {
+    var self = this;
+    /* 1) Built-in reader (fast, Android Chrome). 2) ZXing from the local file. */
+    var viaBD = Promise.resolve(null);
+    if (self._bd) {
+      viaBD = self._bd.detect(cv).then(function (codes) {
+        return (codes && codes[0] && codes[0].rawValue) ? String(codes[0].rawValue) : null;
+      }).catch(function () { return null; });
+    }
+    return viaBD.then(function (val) {
+      if (val || !self._zx) return val;
+      try {
+        var src = new ZXing.HTMLCanvasElementLuminanceSource(cv);
+        var bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src));
+        /* decodeWithState keeps the hints (decode() would wipe them). */
+        var res = self._zx.decodeWithState(bmp);
+        return res ? String(res.getText()) : null;
+      } catch (e) { return null; }
+    });
+  },
+  /* One read at a time (no stacking), about every 200 ms. Every 3rd try looks at the whole picture. */
+  scanLoop: function () {
+    var self = this;
+    if (!self._camOpen || self._camDone) return;
+    var t0 = Date.now();
+    var cv = null;
+    try { cv = self.grabFrame((self._camTick++ % 3) === 2); } catch (e) { cv = null; }
+    var p = cv ? self.decodeCanvas(cv) : Promise.resolve(null);
+    p.then(function (code) {
+      if (!self._camOpen || self._camDone) return;
+      code = code && String(code).trim();
+      if (code) { self.onCameraRead(code); return; }
+      self._camTimer = setTimeout(function () { self.scanLoop(); }, Math.max(30, 200 - (Date.now() - t0)));
+    });
+  },
+  onCameraRead: function (code) {
+    var self = this;
+    if (self._camDone) return;
+    self._camDone = true;
+    try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+    try {
+      var ac = self._audio;
+      if (ac) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = 1040; g.gain.value = 0.15;
+        o.connect(g); g.connect(ac.destination);
+        o.start(); o.stop(ac.currentTime + 0.12);
+      }
+    } catch (e) {}
+    self.closeCamera();
+    self.handleBarcode(code);
+  }
+};
+self.handleBarcode=function(code){
+  var dt=self._t0?((Date.now()-self._t0)/1000).toFixed(1):null;
+  $('#resCard').hidden=false;
+  $('#res').textContent=code;
+  $('#pname').textContent=lookupName(code);
+  $('#rtime').textContent=(self._src||'')+(dt?' · '+dt+' s from camera start':'');
+  hist.unshift({code:code,dt:dt});
+  $('#hist').innerHTML=hist.map(function(h){return '<li>'+esc(h.code)+(lookupName(h.code)?' · '+esc(lookupName(h.code)):'')+(h.dt?' <span class="muted small">'+h.dt+' s</span>':'')+'</li>'}).join('');
+};
+var _onRead=self.onCameraRead;
+self.onCameraRead=function(code){ self._src='Camera'; _onRead.call(self,code); };
+self.closeCamera=function(){
+  self._camOpen=false; self._camTorchOn=false;
+  try{ if(self._camStream){ self._camStream.getTracks().forEach(function(t){t.stop();}); } }catch(e){}
+  self._camStream=null; self._camTrack=null;
+  if(self._camTimer){ clearTimeout(self._camTimer); self._camTimer=null; }
+  var modal=$('#rcCamModal'); if(modal){ modal.hidden=true; modal.innerHTML=''; }
+};
+$('#startBtn').onclick=function(){ self._t0=Date.now(); self._src='Typed'; self.openCamera(); };
+var _use0=null;
+</script></body></html>
